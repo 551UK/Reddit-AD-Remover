@@ -1,0 +1,49 @@
+name: Build rootless tweak
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: reddit-ad-remover
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: macos-15-intel
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test filter fixtures
+        run: |
+          clang -fobjc-arc -framework Foundation tests/filter.m -o /tmp/reddit-ad-filter-test
+          /tmp/reddit-ad-filter-test
+      - name: Install Theos
+        run: |
+          brew install ldid dpkg make
+          git clone --recursive https://github.com/theos/theos.git "$HOME/theos"
+          git clone --depth 1 --filter=blob:none --sparse https://github.com/theos/sdks.git "$RUNNER_TEMP/ios-sdks"
+          git -C "$RUNNER_TEMP/ios-sdks" sparse-checkout set iPhoneOS16.5.sdk
+          cp -R "$RUNNER_TEMP/ios-sdks/iPhoneOS16.5.sdk" "$HOME/theos/sdks/"
+          echo "THEOS=$HOME/theos" >> "$GITHUB_ENV"
+      - name: Build
+        run: gmake package FINALPACKAGE=1 THEOS_PACKAGE_SCHEME=rootless
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Reddit-AD-Remover-rootless
+          path: packages/*.deb
+          if-no-files-found: error
+      - name: Publish experimental package
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          package=$(find packages -name '*.deb' -print -quit)
+          test -n "$package"
+          version=$(dpkg-deb -f "$package" Version)
+          tag="v$version"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "Release already exists; increment version for a new package."
+          else
+            gh release create "$tag" "$package" --target "$GITHUB_SHA" --prerelease --title "Reddit AD Remover $version" --notes "Experimental rootless build for Reddit 2026.46.0. Synthetic tests only; device verification required."
+          fi

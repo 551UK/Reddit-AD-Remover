@@ -1,0 +1,9 @@
+Package: uk.551.redditadremover
+Name: Reddit AD Remover
+Version: 0.1.0
+Architecture: iphoneos-arm64
+Description: Removes recognised Reddit sponsored feed records and ad placeholders before rendering.
+Maintainer: 551UK
+Author: 551UK
+Section: Tweaks
+Depends: mobilesubstrate, firmware (>= 16.0)
